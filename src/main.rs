@@ -19,6 +19,7 @@ use lexer::Lexer;
 use parser::Parser;
 use std::env;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
 use type_checker::TypeChecker;
@@ -80,8 +81,23 @@ fn read_source(path: &str) -> Result<String, KarmaError> {
         )));
     }
 
-    fs::read_to_string(path)
-        .map_err(|e| KarmaError::runtime(format!("cannot read '{}': {e}", path.display())))
+    let file = fs::File::open(path)
+        .map_err(|e| KarmaError::runtime(format!("cannot read '{}': {e}", path.display())))?;
+    read_bounded_source(file)
+}
+
+fn read_bounded_source(reader: impl Read) -> Result<String, KarmaError> {
+    let mut bytes = Vec::new();
+    reader.take(MAX_SOURCE_BYTES + 1).read_to_end(&mut bytes)
+        .map_err(|e| KarmaError::runtime(format!("cannot read source: {e}")))?;
+    if bytes.len() as u64 > MAX_SOURCE_BYTES {
+        return Err(KarmaError::runtime(format!(
+            "source file exceeds v0.3 safety limit of {} MiB",
+            MAX_SOURCE_BYTES / 1024 / 1024
+        )));
+    }
+    String::from_utf8(bytes)
+        .map_err(|e| KarmaError::runtime(format!("invalid UTF-8 source: {e}")))
 }
 
 fn compile_frontend(source: &str) -> Result<typed_ast::TypedProgram, KarmaError> {
@@ -114,4 +130,31 @@ fn print_help() {
     println!("  karma --check <file.kr>   Type-check without executing");
     println!("  karma --version           Print version");
     println!("  karma --help              Show this help");
+}
+
+#[cfg(test)]
+mod source_read_tests {
+    use super::*;
+    use std::io;
+
+    #[test]
+    fn accepts_valid_utf8_at_limit() {
+        let input = io::repeat(b'a').take(MAX_SOURCE_BYTES);
+        assert_eq!(read_bounded_source(input).unwrap().len() as u64, MAX_SOURCE_BYTES);
+    }
+
+    #[test]
+    fn rejects_unbounded_stream_at_limit() {
+        assert!(read_bounded_source(io::repeat(b'a')).is_err());
+    }
+
+    #[test]
+    fn rejects_invalid_utf8() {
+        assert!(read_bounded_source(&[0xff][..]).is_err());
+    }
+
+    #[test]
+    fn accepts_empty_source() {
+        assert_eq!(read_bounded_source(io::empty()).unwrap(), "");
+    }
 }
