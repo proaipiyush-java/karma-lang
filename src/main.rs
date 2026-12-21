@@ -88,7 +88,9 @@ fn read_source(path: &str) -> Result<String, KarmaError> {
 
 fn read_bounded_source(reader: impl Read) -> Result<String, KarmaError> {
     let mut bytes = Vec::new();
-    reader.take(MAX_SOURCE_BYTES + 1).read_to_end(&mut bytes)
+    reader
+        .take(MAX_SOURCE_BYTES + 1)
+        .read_to_end(&mut bytes)
         .map_err(|e| KarmaError::runtime(format!("cannot read source: {e}")))?;
     if bytes.len() as u64 > MAX_SOURCE_BYTES {
         return Err(KarmaError::runtime(format!(
@@ -140,7 +142,10 @@ mod source_read_tests {
     #[test]
     fn accepts_valid_utf8_at_limit() {
         let input = io::repeat(b'a').take(MAX_SOURCE_BYTES);
-        assert_eq!(read_bounded_source(input).unwrap().len() as u64, MAX_SOURCE_BYTES);
+        assert_eq!(
+            read_bounded_source(input).unwrap().len() as u64,
+            MAX_SOURCE_BYTES
+        );
     }
 
     #[test]
