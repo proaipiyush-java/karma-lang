@@ -98,8 +98,7 @@ fn read_bounded_source(reader: impl Read) -> Result<String, KarmaError> {
             MAX_SOURCE_BYTES / 1024 / 1024
         )));
     }
-    String::from_utf8(bytes)
-        .map_err(|e| KarmaError::runtime(format!("invalid UTF-8 source: {e}")))
+    String::from_utf8(bytes).map_err(|e| KarmaError::runtime(format!("invalid UTF-8 source: {e}")))
 }
 
 fn compile_frontend(source: &str) -> Result<typed_ast::TypedProgram, KarmaError> {
